@@ -55,7 +55,9 @@ nav a.on{color:#fff;border-color:var(--yel)}
 </div></header>
 
 <style>
-main{max-width:900px;margin:auto;padding:18px 16px calc(40px + env(safe-area-inset-bottom))}
+main{max-width:900px;margin:auto;padding:18px 16px calc(40px + env(safe-area-inset-bottom));touch-action:pan-y}
+main.sl{animation:sl .22s ease-out}main.sr{animation:sr .22s ease-out}
+@keyframes sl{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}@keyframes sr{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
 .msg{padding:40px 0;color:var(--mute);text-align:center}
 .mh{display:flex;justify-content:space-between;align-items:baseline;margin:26px 0 8px;border-bottom:2px solid var(--ink);padding-bottom:4px}
 .mh:first-child{margin-top:4px}
@@ -228,9 +230,9 @@ function matList(by,js){
 function dayView(date){
   const list=ALL.slice().sort((a,b)=>a.date.localeCompare(b.date));
   const i=list.findIndex(d=>d.date===date);
-  if(i<0)return `<a class="back" href="#days">← All days</a><p class="msg">No timesheet for that day.</p>`;
+  if(i<0)return `<a class="back" href="#days">← Back</a><p class="msg">No timesheet for that day.</p>`;
   const d=list[i],dt=pd(date),t=dayHrs(d),prev=list[i-1],next=list[i+1];
-  let h=`<a class="back" href="#days">← ${MON[dt.getMonth()]}</a>
+  let h=`<a class="back" href="#days">← Back</a>
   <div class="dhead"><div><h2>${WDL[dt.getDay()]}, ${MS[dt.getMonth()]} ${dt.getDate()}</h2><div class="sub">${dt.getFullYear()} · ${d.jobs.length} job${d.jobs.length>1?'s':''}</div></div>
   <div class="total"><div class="big">${g(t)}</div><div>HOURS</div></div></div>`;
   if(d.sheetTotal!=null&&Math.abs(d.sheetTotal-t)>.01)h+=`<p class="note">Sheet total says ${g(d.sheetTotal)} hrs.</p>`;
@@ -250,9 +252,9 @@ function dayView(date){
 }
 function jobView(s){
   const {jobs}=agg(days());const J=Object.values(jobs).find(x=>slug(x.name)===s);
-  if(!J)return `<a class="back" href="#jobs">← All jobs</a><p class="msg">No hours on that job in ${year}.</p>`;
+  if(!J)return `<a class="back" href="#jobs">← Back</a><p class="msg">No hours on that job in ${year}.</p>`;
   const ds=[...J.days].sort(),mats=J.entries.flatMap(e=>(e.j.materials||[]).map(m=>({date:e.date,m})));
-  let h=`<a class="back" href="#jobs">← All jobs</a><div class="dhead"><div><h2>${esc(J.name)}</h2><div class="sub">${esc(short(ds[0]))} to ${esc(short(ds[ds.length-1]))}</div></div><div class="total"><div class="big">${g(J.hrs)}</div><div>HOURS</div></div></div>
+  let h=`<a class="back" href="#jobs">← Back</a><div class="dhead"><div><h2>${esc(J.name)}</h2><div class="sub">${esc(short(ds[0]))} to ${esc(short(ds[ds.length-1]))}</div></div><div class="total"><div class="big">${g(J.hrs)}</div><div>HOURS</div></div></div>
   <div class="stat"><div><div class="big">${ds.length}</div><div class="sub">days on the job</div></div><div><div class="big">${Object.keys(J.mach).length}</div><div class="sub">machines & tools</div></div><div><div class="big">${mats.length}</div><div class="sub">material items</div></div></div>`;
   const me=Object.entries(J.mach).sort((a,b)=>b[1]-a[1]);
   if(me.length)h+=`<div class="mh"><h2>Machines on this job</h2><span>hours</span></div>`+bars(me.map(([m,v])=>({l:m,v,h:'machine-'+slug(m)})));
@@ -263,18 +265,18 @@ function jobView(s){
 }
 function machineView(s){
   const a=agg(days());const M=[...Object.values(a.mach),...Object.values(a.other)].find(x=>slug(x.name)===s);
-  if(!M)return `<a class="back" href="#machines">← All machines</a><p class="msg">No hours on that machine in ${year}.</p>`;
+  if(!M)return `<a class="back" href="#machines">← Back</a><p class="msg">No hours on that machine in ${year}.</p>`;
   const uses=[];for(const d of days())for(const j of d.jobs)for(const [m,x] of [...(j.machines||[]),...(j.other||[])])if(m===M.name)uses.push({date:d.date,job:j.name,x});
-  let h=`<a class="back" href="#machines">← All machines</a><div class="dhead"><div><h2>${esc(M.name)}</h2><div class="sub">${uses.length} times used in ${year}</div></div><div class="total"><div class="big">${g(M.hrs)}</div><div>HOURS</div></div></div>`;
+  let h=`<a class="back" href="#machines">← Back</a><div class="dhead"><div><h2>${esc(M.name)}</h2><div class="sub">${uses.length} times used in ${year}</div></div><div class="total"><div class="big">${g(M.hrs)}</div><div>HOURS</div></div></div>`;
   h+=`<div class="mh"><h2>By job</h2><span>hours</span></div>`+bars(Object.entries(M.jobs).sort((x,y)=>y[1]-x[1]).map(([j,v])=>({l:j,v,h:'job-'+slug(j)})));
   h+=`<div class="mh"><h2>Days</h2><span>${uses.length}</span></div><div class="list">`+uses.sort((x,y)=>y.date.localeCompare(x.date)).map(u=>{const dt=pd(u.date);return `<a class="it" href="#day-${u.date}"><div class="dt"><div class="w">${WD[dt.getDay()]}</div><div class="n">${MS[dt.getMonth()]} ${dt.getDate()}</div></div><div class="jn">${esc(u.job)}</div><div class="hr">${g(u.x)}<small>hrs</small></div></a>`}).join('')+'</div>';
   return h;
 }
 function weekView(k){
   const {weeks}=agg(days());const W=weeks[k];
-  if(!W)return `<a class="back" href="#weeks">← All weeks</a><p class="msg">No days that week.</p>`;
+  if(!W)return `<a class="back" href="#weeks">← Back</a><p class="msg">No days that week.</p>`;
   const end=pd(k);end.setDate(end.getDate()+6);
-  return `<a class="back" href="#weeks">← All weeks</a><div class="dhead"><div><h2>Week of ${esc(short(k).slice(4))}</h2><div class="sub">${esc(short(k))} to ${esc(short(iso(end)))}</div></div><div class="total"><div class="big">${g(W.hrs)}</div><div>HOURS</div></div></div><div class="list">${W.days.sort((a,b)=>a.date.localeCompare(b.date)).map(dayRow).join('')}</div>`;
+  return `<a class="back" href="#weeks">← Back</a><div class="dhead"><div><h2>Week of ${esc(short(k).slice(4))}</h2><div class="sub">${esc(short(k))} to ${esc(short(iso(end)))}</div></div><div class="total"><div class="big">${g(W.hrs)}</div><div>HOURS</div></div></div><div class="list">${W.days.sort((a,b)=>a.date.localeCompare(b.date)).map(dayRow).join('')}</div>`;
 }
 
 function route(){
@@ -295,8 +297,11 @@ function route(){
   const mq=$('#mq');if(mq)mq.addEventListener('input',()=>{const t=mq.value.trim().toLowerCase();const by={};
     for(const d of days())for(const j of d.jobs)for(const m of j.materials||[])if(!t||m.toLowerCase().includes(t)||j.name.toLowerCase().includes(t))(by[j.name]=by[j.name]||[]).push({date:d.date,job:j.name,m});
     $('#ml').innerHTML=matList(by,Object.keys(by).sort((a,b)=>by[b].length-by[a].length))});
-  if(!hs.startsWith('day-')&&!hs.startsWith('job-')&&!hs.startsWith('machine-')&&!hs.startsWith('week-'))return;
-  window.scrollTo(0,0);
+  const on=document.querySelector('nav a.on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(mode==='back'){const y=pos[hs]||0;requestAnimationFrame(()=>window.scrollTo(0,y))}
+  else if(mode==='fwd')window.scrollTo(0,0);
+  if(slide){main.classList.remove('sl','sr');void main.offsetWidth;main.classList.add(slide);slide=''}
+  mode='same';
 }
 function header(){
   const ys=[...new Set([...ALL.map(d=>+d.date.slice(0,4)),new Date().getFullYear()])].sort((a,b)=>b-a);
@@ -306,7 +311,34 @@ function header(){
   $('#ytd').innerHTML=`<strong>${g(t)}</strong> hrs · ${days().length} days in`;
 }
 $('#yr').addEventListener('change',e=>{year=+e.target.value;try{localStorage.setItem('wl-year',year)}catch(x){}header();route()});
-addEventListener('hashchange',route);
+// Where you've been, so Back always goes to your last spot (and the same place on the page).
+const TABS=['days','weeks','jobs','machines','materials'];
+try{history.scrollRestoration='manual'}catch(e){}
+const pos={};let stack=[location.hash.slice(1)||'days'],mode='same',slide='';
+addEventListener('scroll',()=>{pos[location.hash.slice(1)||'days']=window.scrollY},{passive:true});
+addEventListener('hashchange',()=>{
+  const hs=location.hash.slice(1)||'days';
+  if(stack.length>1&&stack[stack.length-2]===hs){stack.pop();mode='back'}
+  else if(hs!==stack[stack.length-1]){stack.push(hs);mode='fwd'}
+  route();
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('a.back');
+  if(b&&stack.length>1){e.preventDefault();history.back()}
+});
+// Swipe left or right to move between Days, Weeks, Jobs, Machines and Materials.
+const curTab=()=>{const t=(location.hash.slice(1)||'days').split('-')[0];return({day:'days',week:'weeks',job:'jobs',machine:'machines'})[t]||(TABS.includes(t)?t:'days')};
+let sx=0,sy=0,st=0,sok=false;
+main.addEventListener('touchstart',e=>{if(e.touches.length!==1||!loaded){sok=false;return}
+  const t=e.target;sok=!t.closest('input,select,textarea,.scroll');
+  sx=e.touches[0].clientX;sy=e.touches[0].clientY;st=Date.now()},{passive:true});
+main.addEventListener('touchend',e=>{if(!sok)return;sok=false;
+  const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+  if(Date.now()-st>700||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.6)return;
+  const i=TABS.indexOf(curTab()),n=i+(dx<0?1:-1);
+  if(n<0||n>=TABS.length)return;
+  slide=dx<0?'sl':'sr';location.hash=TABS[n];
+},{passive:true});
 
 const CFG=window.WL_CONFIG||{};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};

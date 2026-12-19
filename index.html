@@ -118,6 +118,20 @@ a.bar:hover{background:var(--card)}
 .mat td{border-top:1px solid var(--line);padding:6px 8px 6px 0;vertical-align:top}
 .mat td:first-child{white-space:nowrap;color:var(--mute);width:5.5em}
 .foot{font-size:13px;color:var(--mute);text-align:center;margin-top:30px}
+.addph{display:inline-flex;align-items:center;gap:6px;background:var(--yel);color:#1d2125;font-weight:600;font-size:16px;border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer;margin:2px 0 10px}
+.phg{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.phg button{padding:0;border:0;background:var(--card);border-radius:8px;overflow:hidden;aspect-ratio:1;cursor:pointer;position:relative;color:var(--mute);font:inherit;font-size:13px}
+.phg img{width:100%;height:100%;object-fit:cover;display:block}
+.phg .d{position:absolute;left:0;right:0;bottom:0;font-size:12px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7));padding:12px 6px 4px;text-align:left}
+#phst{min-height:1em;margin:8px 0 0}
+#vw{position:fixed;inset:0;background:#0b0c0d;z-index:20;display:flex;flex-direction:column;color:#fff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#vw .vb{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;gap:8px;flex-wrap:wrap}
+#vw .vc{font-weight:600}
+#vw .vi{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;touch-action:pan-y}
+#vw img{max-width:100%;max-height:100%;object-fit:contain}
+#vw button{font:inherit;color:#fff;background:#2b3035;border:1px solid #444a50;border-radius:10px;padding:8px 14px;min-height:44px;cursor:pointer}
+#vw button.rm{background:#5a1f1b;border-color:#7a2b25}
+#vw .ask{background:#1d2125;border-radius:12px;padding:12px;margin:0 12px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .setup{max-width:420px;margin:30px auto;text-align:center}
 .setup h2{font-size:34px;margin-bottom:8px}
 .setup input{width:100%;font:inherit;font-size:22px;text-align:center;letter-spacing:2px;text-transform:uppercase;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);margin:16px 0 10px}
@@ -258,6 +272,7 @@ function jobView(s){
   <div class="stat"><div><div class="big">${ds.length}</div><div class="sub">days on the job</div></div><div><div class="big">${Object.keys(J.mach).length}</div><div class="sub">machines & tools</div></div><div><div class="big">${mats.length}</div><div class="sub">material items</div></div></div>`;
   const me=Object.entries(J.mach).sort((a,b)=>b[1]-a[1]);
   if(me.length)h+=`<div class="mh"><h2>Machines on this job</h2><span>hours</span></div>`+bars(me.map(([m,v])=>({l:m,v,h:'machine-'+slug(m)})));
+  h+=`<div class="mh"><h2>Photos</h2><span id="phn"></span></div><div id="ph" data-job="${esc(J.name)}"><label class="addph">+ Add photos<input type="file" id="phin" accept="image/*" multiple hidden></label><div class="phg"></div><p class="sub" id="phst"></p></div>`;
   h+=`<div class="mh"><h2>Days</h2><span>${ds.length}</span></div><div class="list">`+J.entries.sort((a,b)=>b.date.localeCompare(a.date)).map(({date,j})=>{const dt=pd(date);
     return `<a class="it" href="#day-${date}"><div class="dt"><div class="w">${WD[dt.getDay()]}</div><div class="n">${MS[dt.getMonth()]} ${dt.getDate()}</div></div><div class="sub" style="color:var(--ink)">${esc((j.work||[]).slice(0,2).join('; '))}${(j.work||[]).length>2?'…':''}</div><div class="hr">${g(j.hrs)}<small>hrs</small></div></a>`}).join('')+'</div>';
   if(mats.length)h+=`<div class="mh"><h2>Materials</h2><span>${mats.length} items</span></div><div class="mat"><table>${mats.sort((a,b)=>a.date.localeCompare(b.date)).map(r=>`<tr><td><a href="#day-${r.date}">${esc(short(r.date).slice(4))}</a></td><td>${esc(r.m)}</td></tr>`).join('')}</table></div>`;
@@ -297,6 +312,7 @@ function route(){
   const mq=$('#mq');if(mq)mq.addEventListener('input',()=>{const t=mq.value.trim().toLowerCase();const by={};
     for(const d of days())for(const j of d.jobs)for(const m of j.materials||[])if(!t||m.toLowerCase().includes(t)||j.name.toLowerCase().includes(t))(by[j.name]=by[j.name]||[]).push({date:d.date,job:j.name,m});
     $('#ml').innerHTML=matList(by,Object.keys(by).sort((a,b)=>by[b].length-by[a].length))});
+  const ph=$('#ph');if(ph){$('#phin').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';if(f.length)addPhotos(ph,f)});photos(ph)}
   const on=document.querySelector('nav a.on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'nearest'});
   if(mode==='back'){const y=pos[hs]||0;requestAnimationFrame(()=>window.scrollTo(0,y))}
   else if(mode==='fwd')window.scrollTo(0,0);
@@ -380,6 +396,84 @@ async function load(fromSetup){
     else toast('No signal. Showing your last saved copy.');
   }finally{busy=false;$('#rf').textContent='Refresh'}
 }
+// ---------- Job photos (kept in your Google Drive, one folder per job) ----------
+const PH={},FULL={};
+const api=q=>CFG.url+(CFG.url.includes('?')?'&':'?')+'code='+encodeURIComponent(lsGet('wl-code')||'')+Object.entries(q).map(([k,v])=>'&'+k+'='+encodeURIComponent(v)).join('');
+async function post(body){const r=await fetch(CFG.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({code:lsGet('wl-code')||''},body))});return r.json()}
+const two=n=>String(n).padStart(2,'0');
+const stamp=d=>{let h=d.getHours(),ap=h<12?'AM':'PM';h=h%12||12;return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+h+'-'+two(d.getMinutes())+' '+ap};
+function phWhen(p){const m=String(p.date||p.name||'').match(/(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2})[-:](\d{2})\s*([AP]M))?/i);if(!m)return{t:0,txt:''};
+  let h=+(m[4]||0);if(m[6]){h=h%12+(/p/i.test(m[6])?12:0)}const d=new Date(+m[1],+m[2]-1,+m[3],h,+(m[5]||0));
+  return{t:d.getTime(),day:WD[d.getDay()]+' '+MS[d.getMonth()]+' '+d.getDate(),txt:WD[d.getDay()]+' '+MS[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()+(m[4]?' · '+(+m[4])+':'+m[5]+' '+m[6].toUpperCase():'')}}
+function drawPhotos(box,list){
+  const n=$('#phn');if(n)n.textContent=list.length?list.length+' photo'+(list.length>1?'s':''):'';
+  const g=box.querySelector('.phg');
+  if(!list.length){g.innerHTML='<p class="sub" style="grid-column:1/-1">No photos for this job yet. Tap Add photos to take or pick some.</p>';return}
+  g.innerHTML=list.map((p,i)=>`<button type="button" data-i="${i}" aria-label="Photo from ${esc(phWhen(p).txt)}">${/^data:image\//.test(p.thumb||'')?`<img src="${esc(p.thumb)}" alt="" loading="lazy">`:'Tap to view'}<span class="d">${esc(phWhen(p).day||'')}</span></button>`).join('');
+  g.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>openViewer(box.dataset.job,+b.dataset.i)));
+}
+async function photos(box,force){
+  const job=box.dataset.job;
+  if(PH[job]&&!force){drawPhotos(box,PH[job]);return}
+  if(!PH[job])box.querySelector('.phg').innerHTML='<p class="sub" style="grid-column:1/-1">Loading photos…</p>';
+  try{
+    const j=await(await fetch(api({action:'photos',job}),{cache:'no-store'})).json();
+    if(!j.ok||!Array.isArray(j.photos)){box.querySelector('.phg').innerHTML='<p class="sub" style="grid-column:1/-1">'+(j.ok?'Photos need the new script on your Work Log sheet. Ask Claude for the steps.':'Can\'t load photos right now.')+'</p>';return}
+    PH[job]=j.photos.sort((a,b)=>phWhen(b).t-phWhen(a).t);
+    if(box.isConnected)drawPhotos(box,PH[job]);
+  }catch(e){if(box.isConnected&&!PH[job])box.querySelector('.phg').innerHTML='<p class="sub" style="grid-column:1/-1">Can\'t load photos right now. Check your signal and open the job again.</p>'}
+}
+function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const M=1920,s=Math.min(1,M/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*s),h=Math.round(im.naturalHeight*s),c=document.createElement('canvas');
+    c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.82).split(',')[1])};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('not a picture'))};im.src=u})}
+let upBusy=false;
+async function addPhotos(box,files){
+  if(upBusy)return;upBusy=true;const job=box.dataset.job,st=$('#phst');let bad=0;
+  for(let i=0;i<files.length;i++){
+    if(st)st.textContent=`Uploading ${i+1} of ${files.length}… keep the app open.`;
+    try{const data=await shrink(files[i]),when=stamp(new Date(files[i].lastModified||Date.now()));
+      const j=await post({action:'upload',job,name:when+'.jpg',date:when,mime:'image/jpeg',data});if(!j.ok)bad++}catch(e){bad++}
+  }
+  upBusy=false;
+  const t=bad?`${files.length-bad} added. ${bad} didn't upload. Check your signal and add ${bad>1?'those':'that one'} again.`:`${files.length} photo${files.length>1?'s':''} added.`;
+  const st2=$('#phst');if(st2&&st2.closest('#ph')?.dataset.job===job)st2.textContent=t;else toast(t);
+  delete PH[job];const b2=$('#ph');if(b2&&b2.dataset.job===job)photos(b2,true);
+}
+let VW=null;
+function openViewer(job,i){
+  VW={job,i};const v=document.createElement('div');v.id='vw';v.setAttribute('role','dialog');v.setAttribute('aria-label','Photo');
+  v.innerHTML='<div class="vb"><button type="button" data-a="x">← Back</button><span class="vc"></span><button type="button" class="rm" data-a="rm">Remove</button></div><div class="vi"><img alt=""></div><div class="vb"><button type="button" data-a="p">‹ Prev</button><span class="sub" style="color:#c9c7c0" data-c></span><button type="button" data-a="n">Next ›</button></div>';
+  document.body.appendChild(v);document.body.style.overflow='hidden';
+  v.addEventListener('click',e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;
+    if(a==='x')history.back();else if(a==='p')step(-1);else if(a==='n')step(1);else if(a==='rm')askRemove();else if(a==='yes')doRemove();else if(a==='no')v.querySelector('.ask')?.remove()});
+  let x0=0,y0=0;const vi=v.querySelector('.vi');
+  vi.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
+  vi.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)step(dx<0?1:-1)},{passive:true});
+  try{history.pushState({vw:1},'')}catch(e){}
+  showPhoto();
+}
+function step(d){const L=PH[VW.job]||[];if(!L.length)return;VW.i=(VW.i+d+L.length)%L.length;showPhoto()}
+async function showPhoto(){
+  const v=$('#vw');if(!v||!VW)return;const L=PH[VW.job]||[],p=L[VW.i];if(!p){history.back();return}
+  v.querySelector('.ask')?.remove();
+  v.querySelector('.vc').textContent=phWhen(p).txt;v.querySelector('[data-c]').textContent=(VW.i+1)+' of '+L.length;
+  const img=v.querySelector('img'),id=p.id;img.src=FULL[id]||(/^data:image\//.test(p.thumb||'')?p.thumb:'');
+  if(FULL[id])return;
+  try{const j=await(await fetch(api({action:'photo',id}),{cache:'no-store'})).json();
+    if(j.ok){FULL[id]='data:'+(j.mime||'image/jpeg')+';base64,'+j.data;if(VW&&PH[VW.job][VW.i]?.id===id)img.src=FULL[id]}}catch(e){if(!p.thumb)toast('Can\'t load this photo right now.')}
+}
+function askRemove(){const v=$('#vw');if(!v||v.querySelector('.ask'))return;const a=document.createElement('div');a.className='ask';
+  a.innerHTML='<span style="flex:1;min-width:12em">Remove this photo? It goes to your Google Drive trash, so you can get it back there.</span><button type="button" class="rm" data-a="yes">Remove</button><button type="button" data-a="no">Keep</button>';
+  v.insertBefore(a,v.querySelector('.vi'))}
+async function doRemove(){
+  const L=PH[VW.job]||[],p=L[VW.i];if(!p)return;const job=VW.job;
+  try{const j=await post({action:'remove',id:p.id});if(!j.ok){toast('Couldn\'t remove it. Try again.');return}}catch(e){toast('No signal. Try again.');return}
+  L.splice(VW.i,1);delete FULL[p.id];const b=$('#ph');if(b&&b.dataset.job===job)drawPhotos(b,L);
+  if(!L.length){history.back();return}VW.i=Math.min(VW.i,L.length-1);showPhoto();toast('Photo removed.');
+}
+addEventListener('popstate',()=>{if(VW){VW=null;$('#vw')?.remove();document.body.style.overflow=''}});
+addEventListener('keydown',e=>{if(!VW)return;if(e.key==='ArrowLeft')step(-1);else if(e.key==='ArrowRight')step(1);else if(e.key==='Escape')history.back()});
 function toast(t){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.style.cssText='position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2125;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;z-index:9;max-width:90%';document.body.appendChild(el)}el.textContent=t;el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>el.hidden=true,3500)}
 $('#rf').addEventListener('click',()=>load());
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&loaded)load()});
